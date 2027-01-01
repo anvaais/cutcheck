@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cutcheck-video"
+version = "0.2.0"
+description = "Local video export quality checks for editors and creators"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
+dependencies = []
+keywords = ["ffmpeg", "video", "quality-control", "editing", "loudness"]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "Operating System :: OS Independent",
+  "Topic :: Multimedia :: Video",
+  "Environment :: Console",
+]
+
+[project.urls]
+Repository = "https://github.com/anvaais/cutcheck"
+Issues = "https://github.com/anvaais/cutcheck/issues"
+
+[project.scripts]
+cutcheck = "cutcheck:main"
+
+[tool.setuptools]
+py-modules = ["cutcheck"]

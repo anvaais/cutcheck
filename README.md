@@ -12,10 +12,12 @@ changes the original file.
 - Optional expectations, including horizontal and vertical 4K/60 presets.
 - Optional full decode of the primary video and first audio stream, spotting
   decode errors instead of assuming a playable first frame means a clean file.
-- Optional near-black and quiet audio interval detection with timestamps.
+- Optional near-black and quiet audio interval detection with timestamps, including subsecond flashes.
+- Optional measured integrated loudness (LUFS), true peak (dBTP), and loudness range (LU), with configurable pass/fail limits.
+- A 30-second editorial QC preset and configurable scan threads for modest computers.
 - Readable terminal report, structured JSON for automation and clear exit codes.
 
-No Python packages, accounts, API keys, network connection or subscription needed.
+No Python packages, accounts, API keys, network connection or subscription needed at runtime.
 
 ## Setup
 
@@ -31,8 +33,11 @@ Install **Python 3.10 or newer** and **FFmpeg** (which includes `ffprobe`).
 - macOS: use your preferred package manager or the official downloads linked
   above. Verify `python3 --version`, `ffmpeg -version` and `ffprobe -version`.
 
-Extract the CutCheck ZIP and open PowerShell or a terminal in its folder. Run
-the file directly (no pip install).
+Extract the source ZIP or clone the repository and open PowerShell or a terminal in
+its folder. Run the file directly (no pip install). For a command installed into
+your Python environment, run `python -m pip install .` from the clone and then
+`cutcheck --help`. Runtime dependencies are still only FFmpeg and Python.
+The installation step may need setuptools from your Python package source.
 
 ## Quick start
 
@@ -66,6 +71,35 @@ the terminal report when a new output filename is supplied. Use a fresh name,
 because CutCheck deliberately refuses to overwrite existing files. Use
 `--json -` if you need only JSON on standard output.
 
+## Short-form editor workflow
+
+For a 30-second editorial delivery target, catch flashes of about three frames
+at 30 fps or six at 60 fps, require an audio track, and measure loudness:
+
+```sh
+python3 cutcheck.py "short.mp4" --profile vertical4k60 --short-check --scan-threads 2 --target-lufs -16 --max-true-peak -1 --json short-qc.json
+```
+
+The optional `--short-check` preset defaults to a 30-second ceiling and
+0.10-second near-black interval threshold, enables loudness analysis, and
+fails on detected near-black footage. This is an **editorial preset**, not a
+claim about any platform's current allowed Short duration. Override
+`--max-duration` or `--black-min` for a different brief. A deliberate blackout
+or fade may also be flagged; use normal `--black` mode for advisory scans.
+
+Loudness thresholds are selectable engineering targets, not platform mandates.
+The report measures the original audio first stream without modifying it.
+`--target-lufs` and `--max-true-peak` enable the loudness scan automatically;
+silence or missing values cannot satisfy a numeric expectation. Lower the
+scan thread limit if 4K exports stress the CPU or available memory.
+
+**Why check subsecond flashes?** A brief archival fade can be hard to notice in
+a contact sheet and shorter than the usual half-second detection window.
+The test suite recreates that failure with a synthetic 0.13-second black
+segment: default advisory scanning with a 0.5-second threshold misses it,
+while the 30-second preset detects it and fails. The preset was also tested
+in a real vertical-export editing workflow before release.
+
 ## Options
 
 | Option | Purpose |
@@ -79,6 +113,13 @@ because CutCheck deliberately refuses to overwrite existing files. Use
 | `--fps-tolerance 0.015` | Allowed fps deviation (default; distinguishes 59.94 from 60) |
 | `--expect-duration 28` | Expected video duration in seconds |
 | `--duration-tolerance 0.25` | Allowed duration difference in seconds (default) |
+| `--max-duration 30` | Independent maximum video duration, no tolerance |
+| `--short-check` | Default 30s max, audio required, 0.10s black flash detection, loudness measurement and strict black detection |
+| `--loudness` | Measure source integrated LUFS, true peak, loudness range |
+| `--target-lufs -16` | Expected input integrated loudness, enables loudness scan |
+| `--lufs-tolerance 2` | Target integrated loudness tolerance (default 2 LU) |
+| `--max-true-peak -1` | Maximum input true peak dBTP; enables loudness scan |
+| `--scan-threads 2` | Limit decoder and filter threads (1–32) for scanning |
 | `--require-audio` | Fail if there is no audio stream |
 | `--expect-audio-channels 2` | Require first audio stream to be stereo |
 | `--decode` | Full decode of first video and audio streams |
@@ -127,7 +168,7 @@ Example report structure (abridged; see [the full synthetic report](examples/syn
 
 The repository includes tests that generate a tiny 3-second diagnostic video
 locally using FFmpeg. It contains synthetic color patterns, intentional black
-frames, a test tone and silence. **No downloaded video, music or private
+frames, a test tone and silence, plus a subsecond-black-flash fixture. **No downloaded video, music or private
 media are needed.**
 
 ```sh
@@ -135,6 +176,8 @@ python3 -m unittest discover -s tests -v
 ```
 
 On Windows: `py -3 -m unittest discover -s tests -v`.
+
+GitHub Actions runs the same synthetic tests on hosted Windows, macOS and Linux runners; see the actual workflow results before relying on platform support.
 
 ## Technical limitations
 
@@ -154,7 +197,9 @@ On Windows: `py -3 -m unittest discover -s tests -v`.
   Does not fully decode all alternate tracks, subtitles or attachments.
 - Black/silence intervals are heuristic detections from FFmpeg; exact window
   boundaries, including end-of-stream, may be approximate. Silence detection
-  does not measure integrated loudness or dialogue clarity.
+  does not measure dialogue clarity. Optional loudness analysis measures the
+  first audio stream, not separate dialogue and music; it does not verify
+  intelligibility, timing, or a platform-specific normalization outcome.
 - The complete scan is CPU-intensive for large files. It does not render a
   new video. The fast metadata check is normally enough for obvious export
   mismatch.
